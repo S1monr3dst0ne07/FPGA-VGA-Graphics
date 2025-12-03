@@ -60,9 +60,10 @@ wire cBLANK_n,cHS,cVS,rst;
 ////
 assign rst = ~iRST_n;
 
+wire drawing;
 vga_sync_gen LTM_ins (.vga_clk(iVGA_CLK),
                               .reset(rst),
-                              .blank_n(cBLANK_n),
+                              .drawing(drawing),
                               .hsync(cHS),
                               .vsync(cVS)
 										);
@@ -102,9 +103,9 @@ begin
     end
 end
 
-assign oVGA_B=bgr_data[23:20];
-assign oVGA_G=bgr_data[15:12]; 
-assign oVGA_R=bgr_data[7:4];
+assign oVGA_R=drawing ? 4'b1111 : 4'b0000;
+assign oVGA_G=drawing ? 4'b1111 : 4'b0000;
+assign oVGA_B=drawing ? 4'b1111 : 4'b0000;
 ///////////////////
 //////Delay the iHD, iVD,iDEN for one clock cycle;
 reg mHS, mVS, mBLANK_n;
@@ -178,7 +179,7 @@ endmodule
 module vga_sync_gen(
     input wire reset,
     input wire vga_clk,
-    output reg blank_n,
+    output reg drawing,
     output reg hsync,
     output reg vsync,
 
@@ -231,7 +232,7 @@ always@(negedge vga_clk)
 begin
   hsync   <= ~(h_cnt < h_sync_cycle);
   vsync   <= ~(v_cnt < v_sync_cycle);
-  blank_n <= valid;
+  drawing <= valid;
 end
 
 endmodule
