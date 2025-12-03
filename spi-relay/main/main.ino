@@ -10,6 +10,8 @@ void write(int pin, bool x)
 
 void setup() 
 {
+    Serial.begin(4800);
+
     pinMode(CLK_PIN, OUTPUT);
     pinMode(DAT_PIN, OUTPUT);
     write(CLK_PIN, LOW);
@@ -39,29 +41,29 @@ void send_var(unsigned short x, char n)
         send_bit((x >> i) & 1);
 }
 
-void set_pixel_raw(unsigned short addr, unsigned short pixel)
+void set_pixel_raw(int addr, int pixel)
 {
     reset();
     send_var(0b0001, 4); //command
     send_var(pixel, 12); //pixel
-    send_var(addr,  16); //address 
+    send_var(addr,  20); //address 
 }
 
-void set_pixel(char x, char y, char r, char g, char b)
+void set_pixel(int x, int y, char r, char g, char b)
 {
-    unsigned short addr = x + y * 40;
-    unsigned short pixel = (r << 8) | (g << 4) | b;
+    int addr = x + y * (640 >> 2);
+    int pixel = (r << 8) | (g << 4) | b;
     set_pixel_raw(addr, pixel);
 }
 
 
 void loop() 
 {
-    for (char g = 0; g < 15; g++)
-    for (char y = 0; y < 30; y++)
-    for (char x = 0; x < 40; x++)
+    for (int y = 0; y < (480 >> 2); y++)
+    for (int x = 0; x < (640 >> 2); x++)
     {
-        set_pixel(x, y, g, g, g);
+        set_pixel(x, y, x, x, y);
     }
+
 
 }

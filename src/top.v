@@ -43,7 +43,7 @@ module top(
     wire[31:0] spi_frame;
     wire spi_go;
     spi_receiver s(
-        .clk(sys_clk),
+        .clk(vga_clk),
         .sck(spi_sck),
         .rst(spi_rst),
         .dat(spi_dat),
@@ -52,7 +52,7 @@ module top(
     );
 
     //interpreter
-    always @(posedge sys_clk)
+    always @(posedge vga_clk)
     begin
         update_enable <= 0;
 
@@ -256,28 +256,33 @@ module vga_mem(
     //signal generation
     input wire[10:0] signal_h,
     input wire[9:0]  signal_v,
-    output wire[3:0] signal_r,
-    output wire[3:0] signal_g,
-    output wire[3:0] signal_b
+    output reg[3:0] signal_r,
+    output reg[3:0] signal_g,
+    output reg[3:0] signal_b
 );
-    parameter width  = 40;
-    parameter height = 30;
+    parameter div    = 2;
+    parameter width  = 640 >> div;
+    parameter height = 480 >> div;
 
     //ram
     (* ramstyle = "M9K" *) reg[11:0] mem[width * height];
 
     //signal generator
-    wire[15:0] signal_addr  = (signal_h >> 4) + ((signal_v >> 4) * width);
-    wire[11:0] signal_pixel = update_enable ? 0 : mem[signal_addr];
-    assign signal_r = signal_pixel[3:0];
-    assign signal_g = signal_pixel[7:4];
-    assign signal_b = signal_pixel[11:8];
+    wire[15:0] signal_addr = 
+         (signal_h >> div) + 
+        ((signal_v >> div) * width);
 
     //updating
-    always @(negedge clk)
+    always @(posedge clk)
     begin
         if (update_enable)
             mem[addr] <= pixel;
+        else
+            {
+                signal_b, 
+                signal_g, 
+                signal_r
+            } <=  mem[signal_addr];
     end
 
 
