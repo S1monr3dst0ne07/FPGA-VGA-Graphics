@@ -75,9 +75,9 @@ module vga_gen(
     output reg hsync,
     output reg vsync,
 
-    output wire[3:0] vga_r,
-    output wire[3:0] vga_g,
-    output wire[3:0] vga_b
+    output reg[3:0] vga_r,
+    output reg[3:0] vga_g,
+    output reg[3:0] vga_b
 );
 
 
@@ -98,43 +98,48 @@ parameter v_sync_cycle = 2;
 parameter width  = 640;
 parameter height = 480;
 
-reg [10:0] h_cnt;
-reg [9:0]  v_cnt;
-wire hori_valid;
-wire vert_valid;
-wire valid;
 
 // horizontal counter
+reg [10:0] h_cnt;
 always @(negedge clk)
     if (h_cnt == hori_limit) h_cnt <= 11'd0;
     else h_cnt <= h_cnt + 1;
 
 // vertical counter
+reg [9:0]  v_cnt;
 always @(negedge clk) if (h_cnt == hori_limit)
     if (v_cnt == vert_limit) v_cnt <= 10'd0;
     else v_cnt <= v_cnt + 1;
 
 
-
-assign hori_valid = (h_cnt<(hori_line-hori_front) && h_cnt>=hori_back);
-assign vert_valid = (v_cnt<(vert_line-vert_front) && v_cnt>=vert_back);
-
-assign valid = hori_valid && vert_valid;
+// draw region generator
+wire hori_valid = (h_cnt<(hori_line-hori_front) && h_cnt>=hori_back);
+wire vert_valid = (v_cnt<(vert_line-vert_front) && v_cnt>=vert_back);
+wire draw = hori_valid && vert_valid;
 
 // sync pulse generator
-reg drawing;
-initial drawing = 1'b0;
-
-always@(negedge clk)
+always @(negedge clk)
 begin
   hsync   <= ~(h_cnt < h_sync_cycle);
   vsync   <= ~(v_cnt < v_sync_cycle);
-  drawing <= valid;
 end
 
-assign vga_r=drawing ? 4'b1111 : 4'b0000;
-assign vga_g=drawing ? 4'b1111 : 4'b0000;
-assign vga_b=drawing ? 4'b1111 : 4'b0000;
+
+// color signal generator
+always @(negedge clk)
+begin
+    vga_r <= 4'b0000;
+    vga_g <= 4'b0000;
+    vga_b <= 4'b0000;
+
+    if (draw) begin
+        vga_r <= 4'b1111;
+        vga_g <= 4'b1111;
+        vga_b <= 4'b1111;
+    end
+
+end
+
 
 endmodule
 
