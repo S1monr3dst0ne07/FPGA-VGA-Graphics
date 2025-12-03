@@ -7,6 +7,7 @@
 
 void setup() 
 {
+    Serial.begin(115200);
     DDRD |= (1 << CLK_PIN);
     DDRD |= (1 << DAT_PIN);
     DDRD |= (1 << RST_PIN);
@@ -58,14 +59,21 @@ void set_pixel(int x, int y, char r, char g, char b)
     set_pixel_raw(addr, pixel);
 }
 
+char get()
+{
+    while (!Serial.available());
+    return Serial.read();
+}
 
 void loop() 
 {
-    for (int g = 0; g < 15; g++)
     for (int y = 0; y < (480 >> 2); y++)
     for (int x = 0; x < (640 >> 2); x++)
     {
-        set_pixel(x, y, g, g, g);
+        char r = get();
+        char g = get();
+        char b = get();
+        set_pixel(x, y, r, g, b);
     }
 
 
