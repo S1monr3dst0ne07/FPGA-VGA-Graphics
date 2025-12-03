@@ -95,8 +95,6 @@ parameter vert_front = 11;
 parameter h_sync_cycle = 96;
 parameter v_sync_cycle = 2;
 
-parameter width  = 640;
-parameter height = 480;
 
 
 // horizontal counter
@@ -126,24 +124,49 @@ end
 
 
 // color signal generator
+wire[3:0] signal_r, signal_g, signal_b;
+vga_mem m(
+    .h_addr(h_cnt - hori_back),
+    .v_addr(v_cnt - vert_back),
+    .signal_r(signal_r),
+    .signal_g(signal_g),
+    .signal_b(signal_b),
+);
+
 always @(negedge clk)
 begin
-    vga_r <= 4'b0000;
-    vga_g <= 4'b0000;
-    vga_b <= 4'b0000;
-
-    if (draw) begin
-        vga_r <= 4'b1111;
-        vga_g <= 4'b1111;
-        vga_b <= 4'b1111;
-    end
-
+    vga_r <= draw ? signal_r : 4'b0000;
+    vga_g <= draw ? signal_g : 4'b0000;
+    vga_b <= draw ? signal_b : 4'b0000;
 end
 
 
 endmodule
 
 
+
+module vga_mem(
+    input wire[10:0] h_addr,
+    input wire[9:0]  v_addr,
+
+    output wire[3:0] signal_r,
+    output wire[3:0] signal_g,
+    output wire[3:0] signal_b
+);
+    parameter width  = 160;
+    parameter height = 120;
+
+    wire[24:0] addr = (h_addr >> 2) + ((v_addr >> 2) * width);
+
+    reg[11:0] mem[width * height];
+    initial $readmemb("D:/ProjekteVerilog/VGATest/img.hex", mem);
+
+    assign signal_r = mem[addr][3:0];
+    assign signal_g = mem[addr][7:4];
+    assign signal_b = mem[addr][11:8];
+
+
+endmodule
 
 
 
