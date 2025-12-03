@@ -7,6 +7,10 @@ module top(
     output wire vga_vs,
     output wire vga_hs,
 
+    input wire spi_sck,
+    input wire spi_dat,
+    input wire spi_rst,
+
     input wire sys_clk
 );
 
@@ -17,6 +21,10 @@ module top(
         .c0     (vga_clk)
     );
 
+    //update signals
+    reg[15:0] addr;
+    reg[11:0] pixel;
+    reg update_enable;
 
     vga_gen v(
         .clk(vga_clk),
@@ -25,11 +33,90 @@ module top(
         .vga_r(vga_r),
         .vga_g(vga_g),
         .vga_b(vga_b),
+
+        .update_enable(update_enable),
+        .addr(addr),
+        .pixel(pixel)
     );
+
+
+    wire[31:0] spi_frame;
+    wire spi_go;
+    spi_receiver s(
+        .clk(sys_clk),
+        .sck(spi_sck),
+        .rst(spi_rst),
+        .dat(spi_dat),
+        .frame(spi_frame),
+        .go(spi_go)
+    );
+
+    //interpreter
+    always @(posedge sys_clk)
+    begin
+        update_enable <= 0;
+
+        if (spi_go) case (spi_frame[3:0])
+            4'b0000: /*no operation*/;
+            4'b0001: begin
+                update_enable <= 1;
+                pixel <= spi_frame[15:4];
+                addr  <= spi_frame[31:16];
+            end
+        endcase
+    end
+
 
 
 endmodule
 
+
+
+
+module spi_receiver(
+    input wire clk,
+    input wire sck,
+    input wire dat,
+    input wire rst,
+
+    output wire[31:0] frame,
+    output wire go
+);
+    //clock domain-crossing stabilizer
+    reg[9:0] sync = 10'd0;
+    always @(posedge clk)
+        sync <= {sync[8:0], sck};
+    
+    reg sck_stabil = 1'd0;
+    always @(posedge clk)
+        /**/ if (sync ==  10'd0) sck_stabil <= 1'd0;
+        else if (sync == ~10'd0) sck_stabil <= 1'd1;
+
+    //edge detector
+    reg sck_old = 1'd0;
+    always @(posedge clk)
+        sck_old <= sck_stabil;
+    
+    wire sck_edge = (sck_stabil & ~sck_old);
+
+
+    //frame receiver
+    reg[31:0] frame_content = 0;
+    reg[4:0]  frame_index   = 0;
+    wire      frame_done    = (frame_index == 31) && sck_edge;
+    always @(posedge clk) if (sck_edge)
+    begin
+        //advance frame index
+        if (rst) frame_index <= 0;
+        else     frame_index <= frame_index + 1;
+
+        //sample read bit
+        frame_content[frame_index] <= dat;
+    end
+
+    assign frame = frame_content;
+    assign go = frame_done;
+endmodule
 
 
 
@@ -70,11 +157,16 @@ endmodule
 */
 
 module vga_gen(
-    input wire reset,
     input wire clk,
+
+    //updating
+    input wire[15:0] addr,
+    input wire[11:0] pixel,
+    input wire update_enable,
+
+    //signals
     output reg hsync,
     output reg vsync,
-
     output reg[3:0] vga_r,
     output reg[3:0] vga_g,
     output reg[3:0] vga_b
@@ -126,11 +218,16 @@ end
 // color signal generator
 wire[3:0] signal_r, signal_g, signal_b;
 vga_mem m(
-    .h_addr(h_cnt - hori_back),
-    .v_addr(v_cnt - vert_back),
+    .clk(clk),
+    .signal_h(h_cnt - hori_back),
+    .signal_v(v_cnt - vert_back),
     .signal_r(signal_r),
     .signal_g(signal_g),
     .signal_b(signal_b),
+
+    .addr(addr),
+    .pixel(pixel),
+    .update_enable(update_enable)
 );
 
 always @(negedge clk)
@@ -145,25 +242,43 @@ endmodule
 
 
 
-module vga_mem(
-    input wire[10:0] h_addr,
-    input wire[9:0]  v_addr,
 
+
+module vga_mem(
+
+    input wire clk,
+
+    //updates
+    input wire[15:0] addr,
+    input wire[11:0] pixel,
+    input wire update_enable,
+
+    //signal generation
+    input wire[10:0] signal_h,
+    input wire[9:0]  signal_v,
     output wire[3:0] signal_r,
     output wire[3:0] signal_g,
     output wire[3:0] signal_b
 );
-    parameter width  = 160;
-    parameter height = 120;
+    parameter width  = 40;
+    parameter height = 30;
 
-    wire[24:0] addr = (h_addr >> 2) + ((v_addr >> 2) * width);
+    //ram
+    (* ramstyle = "M9K" *) reg[11:0] mem[width * height];
 
-    reg[11:0] mem[width * height];
-    initial $readmemb("D:/ProjekteVerilog/VGATest/img.hex", mem);
+    //signal generator
+    wire[15:0] signal_addr  = (signal_h >> 4) + ((signal_v >> 4) * width);
+    wire[11:0] signal_pixel = update_enable ? 0 : mem[signal_addr];
+    assign signal_r = signal_pixel[3:0];
+    assign signal_g = signal_pixel[7:4];
+    assign signal_b = signal_pixel[11:8];
 
-    assign signal_r = mem[addr][3:0];
-    assign signal_g = mem[addr][7:4];
-    assign signal_b = mem[addr][11:8];
+    //updating
+    always @(negedge clk)
+    begin
+        if (update_enable)
+            mem[addr] <= pixel;
+    end
 
 
 endmodule
