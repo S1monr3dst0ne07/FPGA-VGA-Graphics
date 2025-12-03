@@ -1,38 +1,40 @@
 
-#define CLK_PIN 2
-#define DAT_PIN 3
+#define CLK_PIN 1
+#define DAT_PIN 0
 #define RST_PIN 4
 
-void write(int pin, bool x)
-{
-    digitalWrite(pin, x);
-}
+#define write digitalWrite
 
 void setup() 
 {
-    Serial.begin(4800);
-
-    pinMode(CLK_PIN, OUTPUT);
-    pinMode(DAT_PIN, OUTPUT);
-    write(CLK_PIN, LOW);
-    write(DAT_PIN, LOW);
+    DDRD |= (1 << CLK_PIN);
+    DDRD |= (1 << DAT_PIN);
+    DDRD |= (1 << RST_PIN);
+}
+void wait()
+{
+    delayMicroseconds(2);
 }
 void clock()
 {
-    write(CLK_PIN, HIGH);
-    write(CLK_PIN, LOW);
+    wait();
+    PORTD |=  (1 << CLK_PIN);
+    wait();
+    PORTD &= ~(1 << CLK_PIN);
 }
 
 void send_bit(bool bit)
 {
-    write(DAT_PIN, bit);
+    PORTD &= ~(1 << DAT_PIN);
+    PORTD |=  (bit << DAT_PIN);
+
     clock();
 }
 void reset()
 {
-    write(RST_PIN, HIGH);
+    PORTD |=  (1 << RST_PIN);
     clock();
-    write(RST_PIN, LOW);
+    PORTD &= ~(1 << RST_PIN);
 }
 
 void send_var(unsigned short x, char n)
@@ -59,10 +61,11 @@ void set_pixel(int x, int y, char r, char g, char b)
 
 void loop() 
 {
+    for (int g = 0; g < 15; g++)
     for (int y = 0; y < (480 >> 2); y++)
     for (int x = 0; x < (640 >> 2); x++)
     {
-        set_pixel(x, y, x, x, y);
+        set_pixel(x, y, g, g, g);
     }
 
 
