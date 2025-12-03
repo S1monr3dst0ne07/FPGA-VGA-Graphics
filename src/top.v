@@ -18,124 +18,17 @@ module top(
     );
 
 
-    vga_controller v(
-        .iRST_n(1'b1),
-        .iVGA_CLK(vga_clk),
-        .oBLANK_n(),
-        .oHS(vga_hs),
-        .oVS(vga_vs),
-        .oVGA_R(vga_r),
-        .oVGA_G(vga_g),
-        .oVGA_B(vga_b),
+    vga_gen v(
+        .clk(vga_clk),
+        .hsync(vga_hs),
+        .vsync(vga_vs),
+        .vga_r(vga_r),
+        .vga_g(vga_g),
+        .vga_b(vga_b),
     );
 
 
 endmodule
-
-
-
-
-module vga_controller(iRST_n,
-                      iVGA_CLK,
-                      oBLANK_n,
-                      oHS,
-                      oVS,
-                      oVGA_B,
-                      oVGA_G,
-                      oVGA_R);
-input iRST_n;
-input iVGA_CLK;
-output reg oBLANK_n;
-output reg oHS;
-output reg oVS;
-output [3:0] oVGA_B;
-output [3:0] oVGA_G;  
-output [3:0] oVGA_R;                       
-///////// ////                     
-reg [18:0] ADDR ;
-wire VGA_CLK_n;
-wire [7:0] index;
-wire [23:0] bgr_data_raw;
-wire cBLANK_n,cHS,cVS,rst;
-////
-assign rst = ~iRST_n;
-
-wire drawing;
-vga_sync_gen LTM_ins (.vga_clk(iVGA_CLK),
-                              .reset(rst),
-                              .drawing(drawing),
-                              .hsync(cHS),
-                              .vsync(cVS)
-										);
-
-////Addresss generator
-always@(posedge iVGA_CLK,negedge iRST_n)
-begin
-  if (!iRST_n)
-     ADDR<=19'd0;
-  else if (cBLANK_n==1'b1)
-     ADDR<=ADDR+1;
-	  else
-	    ADDR<=19'd0;
-end
-										
-reg [23:0] bgr_data;
-
-parameter VIDEO_W	= 640;
-parameter VIDEO_H	= 480;
-
-always@(posedge iVGA_CLK)
-begin
-  if (~iRST_n)
-  begin
-     bgr_data<=24'h000000;
-  end
-    else
-    begin
-      if (0<ADDR && ADDR <= VIDEO_W/3)
-					bgr_data <= {8'hff, 8'h00, 8'h00}; // blue
-				else if (ADDR > VIDEO_W/3 && ADDR <= VIDEO_W*2/3)
-					bgr_data <= {8'h00,8'hff, 8'h00};  // green
-				else if(ADDR > VIDEO_W*2/3 && ADDR <=VIDEO_W)
-					bgr_data <= {8'h00, 8'h00, 8'hff}; // red
-				else bgr_data <= 24'h0000; 
- 
-    end
-end
-
-assign oVGA_R=drawing ? 4'b1111 : 4'b0000;
-assign oVGA_G=drawing ? 4'b1111 : 4'b0000;
-assign oVGA_B=drawing ? 4'b1111 : 4'b0000;
-///////////////////
-//////Delay the iHD, iVD,iDEN for one clock cycle;
-reg mHS, mVS, mBLANK_n;
-always@(posedge iVGA_CLK)
-begin
-  mHS<=cHS;
-  mVS<=cVS;
-  mBLANK_n<=cBLANK_n;
-  oHS<=mHS;
-  oVS<=mVS;
-  oBLANK_n<=mBLANK_n;
-end
-
-
-////for signaltap ii/////////////
-reg [18:0] H_Cont/*synthesis noprune*/;
-always@(posedge iVGA_CLK,negedge iRST_n)
-begin
-  if (!iRST_n)
-     H_Cont<=19'd0;
-  else if (mHS==1'b1)
-     H_Cont<=H_Cont+1;
-	  else
-	    H_Cont<=19'd0;
-end
-endmodule
- 	
-
-
-
 
 
 
@@ -176,10 +69,9 @@ endmodule
 --  O->vertical line total length :vert_line
 */
 
-module vga_sync_gen(
+module vga_gen(
     input wire reset,
-    input wire vga_clk,
-    output reg drawing,
+    input wire clk,
     output reg hsync,
     output reg vsync,
 
@@ -203,6 +95,8 @@ parameter vert_front = 11;
 parameter h_sync_cycle = 96;
 parameter v_sync_cycle = 2;
 
+parameter width  = 640;
+parameter height = 480;
 
 reg [10:0] h_cnt;
 reg [9:0]  v_cnt;
@@ -211,12 +105,12 @@ wire vert_valid;
 wire valid;
 
 // horizontal counter
-always @(negedge vga_clk)
+always @(negedge clk)
     if (h_cnt == hori_limit) h_cnt <= 11'd0;
     else h_cnt <= h_cnt + 1;
 
 // vertical counter
-always @(negedge vga_clk) if (h_cnt == hori_limit)
+always @(negedge clk) if (h_cnt == hori_limit)
     if (v_cnt == vert_limit) v_cnt <= 10'd0;
     else v_cnt <= v_cnt + 1;
 
@@ -228,12 +122,19 @@ assign vert_valid = (v_cnt<(vert_line-vert_front) && v_cnt>=vert_back);
 assign valid = hori_valid && vert_valid;
 
 // sync pulse generator
-always@(negedge vga_clk)
+reg drawing;
+initial drawing = 1'b0;
+
+always@(negedge clk)
 begin
   hsync   <= ~(h_cnt < h_sync_cycle);
   vsync   <= ~(v_cnt < v_sync_cycle);
   drawing <= valid;
 end
+
+assign vga_r=drawing ? 4'b1111 : 4'b0000;
+assign vga_g=drawing ? 4'b1111 : 4'b0000;
+assign vga_b=drawing ? 4'b1111 : 4'b0000;
 
 endmodule
 
